@@ -2,99 +2,64 @@ package com.witherplus.client;
 
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import java.lang.reflect.Method;
 import java.util.function.Function;
 import net.minecraft.Util;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.RenderStateShard;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.resources.ResourceLocation;
+import org.hp.hpslib.render.vfx.HpsShaderCompat;
 
-public final class ShaderCompat {
-    public static final ResourceLocation WHITE = new ResourceLocation("minecraft", "textures/misc/white.png");
-    private static boolean checked;
-    private static Object irisApi;
-    private static Method isShaderPackInUse;
+// 光影包兼容与安全渲染类型入口：开光影时走粒子着色器（gbuffers_textured_lit），避免 spidereyes 通道丢色变白。
+public final class ShaderCompat extends RenderType {
+    public static final ResourceLocation WHITE = HpsShaderCompat.WHITE_TEXTURE;
+    private static final ShaderStateShard PARTICLE_VFX_SHADER = new ShaderStateShard(GameRenderer::getParticleShader);
 
-    private static final Function<ResourceLocation, RenderType> ADDITIVE = Util.memoize(t -> RenderType.create(
-            "witherplus_shader_add",
-            DefaultVertexFormat.NEW_ENTITY,
-            VertexFormat.Mode.QUADS,
-            16384,
-            false,
-            true,
-            RenderType.CompositeState.builder()
-                    .setShaderState(StateAccess.emissiveShader())
-                    .setTextureState(new RenderStateShard.TextureStateShard(t, false, false))
-                    .setTransparencyState(StateAccess.lightningTransparency())
-                    .setCullState(StateAccess.noCull())
-                    .setLightmapState(StateAccess.lightmap())
-                    .setOverlayState(StateAccess.overlay())
-                    .setWriteMaskState(StateAccess.colorWrite())
-                    .setDepthTestState(StateAccess.lequalDepthTest())
-                    .setOutputState(StateAccess.particlesTarget())
+    private static final Function<ResourceLocation, RenderType> ADDITIVE = Util.memoize(t -> create(
+            "witherplus_shader_additive", DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS, 8192, false, true,
+            CompositeState.builder()
+                    .setShaderState(PARTICLE_VFX_SHADER)
+                    .setTextureState(new TextureStateShard(t, false, false))
+                    .setTransparencyState(LIGHTNING_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST)
+                    .setOutputState(PARTICLES_TARGET)
                     .createCompositeState(false)));
 
-    private static final Function<ResourceLocation, RenderType> TRANSLUCENT = Util.memoize(t -> RenderType.create(
-            "witherplus_shader_alpha",
-            DefaultVertexFormat.NEW_ENTITY,
-            VertexFormat.Mode.QUADS,
-            16384,
-            false,
-            true,
-            RenderType.CompositeState.builder()
-                    .setShaderState(StateAccess.emissiveShader())
-                    .setTextureState(new RenderStateShard.TextureStateShard(t, false, false))
-                    .setTransparencyState(StateAccess.translucentTransparency())
-                    .setCullState(StateAccess.noCull())
-                    .setLightmapState(StateAccess.lightmap())
-                    .setOverlayState(StateAccess.overlay())
-                    .setWriteMaskState(StateAccess.colorWrite())
-                    .setDepthTestState(StateAccess.lequalDepthTest())
-                    .setOutputState(StateAccess.particlesTarget())
+    private static final Function<ResourceLocation, RenderType> TRANSLUCENT = Util.memoize(t -> create(
+            "witherplus_shader_translucent", DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS, 8192, false, true,
+            CompositeState.builder()
+                    .setShaderState(PARTICLE_VFX_SHADER)
+                    .setTextureState(new TextureStateShard(t, false, false))
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP)
+                    .setWriteMaskState(COLOR_WRITE)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST)
+                    .setOutputState(PARTICLES_TARGET)
                     .createCompositeState(false)));
 
-    private static final Function<ResourceLocation, RenderType> SOLID = Util.memoize(t -> RenderType.create(
-            "witherplus_shader_solid",
-            DefaultVertexFormat.NEW_ENTITY,
-            VertexFormat.Mode.QUADS,
-            16384,
-            true,
-            false,
-            RenderType.CompositeState.builder()
-                    .setShaderState(StateAccess.emissiveShader())
-                    .setTextureState(new RenderStateShard.TextureStateShard(t, false, false))
-                    .setTransparencyState(StateAccess.noTransparency())
-                    .setCullState(StateAccess.noCull())
-                    .setLightmapState(StateAccess.lightmap())
-                    .setOverlayState(StateAccess.overlay())
-                    .setWriteMaskState(StateAccess.colorDepthWrite())
-                    .setDepthTestState(StateAccess.lequalDepthTest())
-                    .setOutputState(StateAccess.particlesTarget())
+    private static final Function<ResourceLocation, RenderType> SOLID = Util.memoize(t -> create(
+            "witherplus_shader_solid", DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS, 8192, true, false,
+            CompositeState.builder()
+                    .setShaderState(PARTICLE_VFX_SHADER)
+                    .setTextureState(new TextureStateShard(t, false, false))
+                    .setTransparencyState(NO_TRANSPARENCY)
+                    .setCullState(NO_CULL)
+                    .setLightmapState(LIGHTMAP)
+                    .setWriteMaskState(COLOR_DEPTH_WRITE)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST)
+                    .setOutputState(PARTICLES_TARGET)
                     .createCompositeState(false)));
 
     private ShaderCompat() {
+        super("", DefaultVertexFormat.PARTICLE, VertexFormat.Mode.QUADS, 256, false, false, () -> {}, () -> {});
     }
 
     public static boolean active() {
-        if (!checked) {
-            checked = true;
-            try {
-                Class<?> apiClass = Class.forName("net.irisshaders.iris.api.v0.IrisApi");
-                irisApi = apiClass.getMethod("getInstance").invoke(null);
-                isShaderPackInUse = apiClass.getMethod("isShaderPackInUse");
-            } catch (Throwable ignored) {
-                irisApi = null;
-                isShaderPackInUse = null;
-            }
-        }
-        if (irisApi == null || isShaderPackInUse == null) {
-            return false;
-        }
-        try {
-            return Boolean.TRUE.equals(isShaderPackInUse.invoke(irisApi));
-        } catch (Throwable ignored) {
-            return false;
-        }
+        return HpsShaderCompat.isShaderPackActive();
     }
 
     public static RenderType additive(ResourceLocation texture) {
@@ -107,57 +72,5 @@ public final class ShaderCompat {
 
     public static RenderType solid(ResourceLocation texture) {
         return SOLID.apply(texture);
-    }
-
-    private static final class StateAccess extends RenderStateShard {
-        private StateAccess() {
-            super("witherplus_shader_state", () -> {
-            }, () -> {
-            });
-        }
-
-        private static ShaderStateShard emissiveShader() {
-            return RENDERTYPE_ENTITY_TRANSLUCENT_EMISSIVE_SHADER;
-        }
-
-        private static TransparencyStateShard lightningTransparency() {
-            return LIGHTNING_TRANSPARENCY;
-        }
-
-        private static TransparencyStateShard translucentTransparency() {
-            return TRANSLUCENT_TRANSPARENCY;
-        }
-
-        private static TransparencyStateShard noTransparency() {
-            return NO_TRANSPARENCY;
-        }
-
-        private static CullStateShard noCull() {
-            return NO_CULL;
-        }
-
-        private static LightmapStateShard lightmap() {
-            return LIGHTMAP;
-        }
-
-        private static OverlayStateShard overlay() {
-            return OVERLAY;
-        }
-
-        private static WriteMaskStateShard colorWrite() {
-            return COLOR_WRITE;
-        }
-
-        private static WriteMaskStateShard colorDepthWrite() {
-            return COLOR_DEPTH_WRITE;
-        }
-
-        private static DepthTestStateShard lequalDepthTest() {
-            return LEQUAL_DEPTH_TEST;
-        }
-
-        private static OutputStateShard particlesTarget() {
-            return PARTICLES_TARGET;
-        }
     }
 }

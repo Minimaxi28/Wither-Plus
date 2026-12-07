@@ -220,11 +220,9 @@ public final class Draw {
         float b = (rgb & 255) / 255.0F;
         if (shaderMode) {
             shaderVc.vertex(shaderMatrix, (float) (x - cx), (float) (y - cy), (float) (z - cz))
-                    .color(r, g, b, Mth.clamp(alpha, 0.0F, 1.0F))
                     .uv(u, v)
-                    .overlayCoords(OverlayTexture.NO_OVERLAY)
+                    .color(r, g, b, Mth.clamp(alpha, 0.0F, 1.0F))
                     .uv2(LightTexture.FULL_BRIGHT)
-                    .normal(nx, ny, nz)
                     .endVertex();
             return;
         }
