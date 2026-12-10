@@ -11,8 +11,10 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.eventbus.api.IEventBus;
@@ -39,6 +41,7 @@ public final class WitherPlus {
         modBus.addListener(this::onCommonSetup);
         MinecraftForge.EVENT_BUS.addListener(this::onEntityJoin);
         MinecraftForge.EVENT_BUS.addListener(this::onStartTracking);
+        modBus.addListener(this::addCreative);
     }
 
     public static ResourceLocation id(String path) {
@@ -82,5 +85,11 @@ public final class WitherPlus {
             wither.setHealth(ratio * wither.getMaxHealth());
         }
         LOGGER.debug("Wither {} joined with attack {} and max health {}", wither.getId(), wither.getAttributeValue(Attributes.ATTACK_DAMAGE), wither.getMaxHealth());
+    }
+
+    private void addCreative(BuildCreativeModeTabContentsEvent event) {
+        if(event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
+            event.accept(WpItems.SPECIAL_WITHER_SKELETON_SKULL);
+        }
     }
 }
